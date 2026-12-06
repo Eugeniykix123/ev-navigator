@@ -1,0 +1,356 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Навигатор: электромобиль</title>
+<meta name="theme-color" content="#121417">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Навигатор">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;600;800&display=swap">
+<style>
+/* VOICE: спокойный ночной автомобильный интерфейс, без лишнего.
+   IDEA: приборная панель электромобиля: маршрут, заряд, остановки.
+   PICTURE: карта во весь экран, график заряда по пути.
+   COLOUR/TYPE: тёмный графит, электрический лайм как акцент, красный для зарядок. Manrope.
+   LAYOUT: панель слева (снизу на телефоне), карта справа. */
+:root{--bg:#121417;--panel:#1b1e22;--line:#2c3137;--ink:#eef1f3;--mute:#9aa3ab;--acc:#c6ff3d;--sc:#ff4b55;--warn:#ffb020}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%;margin:0}
+body{background:var(--bg);color:var(--ink);font:15px/1.5 Manrope,system-ui,sans-serif;display:grid;grid-template-columns:400px 1fr;overflow:hidden}
+#side{overflow-y:auto;border-right:1px solid var(--line);background:var(--panel)}
+#map{height:100%;background:#0d0f11}
+.sec{padding:16px 18px;border-bottom:1px solid var(--line)}
+h1{font-size:22px;margin:0 0 2px;font-weight:800;letter-spacing:-.01em}
+h1 b{color:var(--acc)}
+.sub{color:var(--mute);font-size:13px;margin:0}
+label{display:block;font-size:13px;color:var(--mute);margin:10px 0 4px}
+input,select,button{font:inherit;font-size:16px;color:var(--ink);background:#0f1114;border:1px solid var(--line);border-radius:10px;padding:10px 12px;width:100%;min-height:44px}
+input:focus,select:focus,button:focus-visible{outline:2px solid var(--acc);outline-offset:1px}
+.row{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.row3{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px}
+.ac{position:relative}
+.drop{position:absolute;z-index:1000;left:0;right:0;top:100%;background:#0f1114;border:1px solid var(--line);border-radius:10px;margin-top:4px;display:none;max-height:260px;overflow:auto}
+.drop div{padding:9px 12px;cursor:pointer;font-size:14px}
+.drop div:hover,.drop div.on{background:#23282e}
+button.go{background:var(--acc);color:#111;border:0;font-weight:800;margin-top:14px;cursor:pointer}
+button.go:disabled{opacity:.5;cursor:wait}
+button.lnk{background:none;border:0;color:var(--acc);padding:0;min-height:0;width:auto;cursor:pointer;font-size:13px}
+details summary{cursor:pointer;color:var(--mute);font-size:14px;padding:4px 0}
+.chk{display:flex;gap:8px;align-items:center;margin-top:10px;font-size:14px;color:var(--ink)}
+.chk input{width:20px;min-height:20px;accent-color:var(--acc)}
+#msg{font-size:14px;color:var(--warn);margin-top:10px;min-height:1em}
+.tot{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.tot div{background:#0f1114;border-radius:10px;padding:10px}
+.tot b{display:block;font-size:20px;white-space:nowrap}
+.tot span{font-size:12px;color:var(--mute)}
+.fig{position:relative;height:130px;margin-top:12px}
+.fig svg{position:absolute;inset:0;width:100%;height:100%}
+ol.it{list-style:none;padding:0;margin:12px 0 0}
+ol.it li{display:grid;grid-template-columns:30px 1fr;gap:10px;padding:10px 0;border-top:1px solid var(--line)}
+.dot{width:26px;height:26px;border-radius:50%;display:grid;place-items:center;font-weight:800;font-size:13px;color:#111;background:var(--acc)}
+.dot.sc{background:var(--sc);color:#fff}
+.it small{color:var(--mute);display:block}
+.it .soc{white-space:nowrap;color:var(--acc);font-weight:600}
+.note{font-size:12px;color:var(--mute);margin-top:12px}
+.note a{color:var(--mute)}
+.leaflet-container{font:inherit}
+.leaflet-popup-content-wrapper,.leaflet-popup-tip{background:var(--panel);color:var(--ink)}
+.pin{width:28px;height:28px;border-radius:50% 50% 50% 0;transform:rotate(-45deg);display:grid;place-items:center;border:2px solid #111;box-shadow:0 2px 6px #0008}
+.pin span{transform:rotate(45deg);font-weight:800;font-size:12px}
+a.nav{display:flex;align-items:center;justify-content:center;margin-top:12px;min-height:44px;border-radius:10px;border:1px solid var(--acc);color:var(--acc);text-decoration:none;font-weight:600}
+.lbl{display:flex;justify-content:space-between;align-items:baseline}
+@media(max-width:760px){body{grid-template-columns:1fr;grid-template-rows:42vh 1fr;height:100dvh}#map{order:-1}#side{border-right:0;border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom)}.sec{padding:14px max(16px,env(safe-area-inset-left))}}
+</style>
+</head>
+<body>
+<aside id="side">
+  <div class="sec">
+    <h1>Навигатор <b>EV</b></h1>
+    <p class="sub">Маршрут с остановками на Tesla Supercharger под вашу машину</p>
+  </div>
+  <form class="sec" id="f">
+    <div class="ac"><div class="lbl"><label for="from">Откуда</label><button type="button" class="lnk" id="me">Моё местоположение</button></div><input id="from" autocomplete="off" placeholder="Город или адрес"><div class="drop" id="fromD"></div></div>
+    <div class="ac"><label for="to">Куда</label><input id="to" autocomplete="off" placeholder="Город или адрес"><div class="drop" id="toD"></div></div>
+    <p class="note" style="margin-top:6px">Можно щёлкнуть по карте: первый щелчок задаёт старт, второй финиш. <button type="button" class="lnk" id="swap">Поменять местами</button></p>
+    <label for="car">Машина</label>
+    <select id="car"></select>
+    <div class="row3">
+      <div><label for="soc0">Заряд сейчас, %</label><input id="soc0" type="number" min="5" max="100" value="90"></div>
+      <div><label for="res">Мин. заряд, %</label><input id="res" type="number" min="0" max="50" value="10"></div>
+      <div><label for="dst">На финише, %</label><input id="dst" type="number" min="0" max="90" value="15"></div>
+    </div>
+    <div class="row">
+      <div><label for="temp">Погода</label><select id="temp"><option value="1">Тепло, +15° и выше</option><option value="1.12" selected>Прохладно, около +5°</option><option value="1.28">Холодно, около 0°</option><option value="1.42">Мороз, −10° и ниже</option></select></div>
+      <div><label for="vmax">Скорость на трассе</label><select id="vmax"><option>100</option><option>110</option><option selected>120</option><option>130</option><option>150</option></select></div>
+    </div>
+    <details>
+      <summary>Ещё настройки</summary>
+      <div class="row">
+        <div><label for="cap">Батарея, кВт·ч</label><input id="cap" type="number" step="0.1"></div>
+        <div><label for="peak">Средняя мощность DC, кВт</label><input id="peak" type="number"></div>
+      </div>
+      <div class="row">
+        <div><label for="cons">Расход при 110 км/ч, кВт·ч/100 км</label><input id="cons" type="number" step="0.1"></div>
+        <div><label for="maxc">Заряжать максимум до, %</label><input id="maxc" type="number" min="50" max="100" value="90"></div>
+      </div>
+      <label for="rad">Насколько далеко от трассы искать зарядки, км</label><input id="rad" type="number" min="1" max="30" value="5">
+      <label class="chk"><input type="checkbox" id="open" checked> Только суперчарджеры, открытые для не-Tesla</label>
+      <label for="tt">Ключ TomTom для учёта пробок (необязательно)</label><input id="tt" type="password" placeholder="без ключа маршрут строится без пробок">
+    </details>
+    <button class="go" id="go" type="submit">Построить маршрут</button>
+    <div id="msg" role="status"></div>
+  </form>
+  <div class="sec" id="out" hidden></div>
+  <div class="sec note">Данные: суперчарджеры с <a href="https://supercharge.info" target="_blank">supercharge.info</a>, маршрут <a href="https://project-osrm.org" target="_blank">OSRM</a> или TomTom, поиск адресов Photon, карта © <a href="https://www.openstreetmap.org/copyright" target="_blank">OpenStreetMap</a>, © CARTO. Расход и зарядка рассчитаны по модели и могут отличаться от реальных. Для зарядки не-Tesla на суперчарджере нужно приложение Tesla.</div>
+</aside>
+<div id="map"></div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script>
+{
+const CARS={
+  mg4s:{name:'MG4 Electric Standard (51 кВт·ч)',cap:50.8,peak:70,cons:18.6},
+  mg4l:{name:'MG4 Electric Long Range (64 кВт·ч)',cap:61.7,peak:95,cons:19.2},
+  mg4x:{name:'MG4 Extended Range (77 кВт·ч)',cap:74.4,peak:105,cons:19.6},
+  custom:{name:'Своя машина (настройте ниже)',cap:60,peak:90,cons:19}
+};
+// форма кривой зарядки (доля от средней мощности) по уровню заряда
+const shape=s=>s<50?1:s<70?.86:s<80?.65:s<90?.43:.22;
+const $=id=>document.getElementById(id);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const R=6371,rad=d=>d*Math.PI/180;
+const hav=(a,b)=>{const dl=rad(b[0]-a[0]),dn=rad(b[1]-a[1]);const h=Math.sin(dl/2)**2+Math.cos(rad(a[0]))*Math.cos(rad(b[0]))*Math.sin(dn/2)**2;return 2*R*Math.asin(Math.sqrt(h))};
+const fmtT=m=>{m=Math.round(m);const h=Math.floor(m/60);return h?h+' ч '+String(m%60).padStart(2,'0')+' мин':m+' мин'};
+const fmtK=k=>Math.round(k).toLocaleString('ru-RU')+' км';
+
+// ---------- карта ----------
+const map=L.map('map',{zoomControl:true}).setView([51.2,10.4],6);
+L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png',{maxZoom:19,subdomains:'abcd',attribution:'© OpenStreetMap, © CARTO'}).addTo(map);
+const scLayer=L.layerGroup().addTo(map),routeLayer=L.layerGroup().addTo(map),pinLayer=L.layerGroup().addTo(map);
+const pin=(ll,txt,col,fg)=>L.marker(ll,{icon:L.divIcon({className:'',iconSize:[28,28],iconAnchor:[14,28],popupAnchor:[0,-26],html:`<div class="pin" style="background:${col}"><span style="color:${fg||'#111'}">${txt}</span></div>`})});
+
+// ---------- состояние и настройки ----------
+const pts={from:null,to:null};
+const store={get(){try{return JSON.parse(localStorage.getItem('evnav')||'{}')}catch(e){return{}}},set(v){try{localStorage.setItem('evnav',JSON.stringify(v))}catch(e){}}};
+$('car').innerHTML=Object.entries(CARS).map(([k,c])=>`<option value="${k}">${c.name}</option>`).join('');
+const fillCar=()=>{const c=CARS[$('car').value];$('cap').value=c.cap;$('peak').value=c.peak;$('cons').value=c.cons};
+$('car').onchange=fillCar;
+const saved=store.get();
+$('car').value=saved.car&&CARS[saved.car]?saved.car:'mg4s';fillCar();
+['soc0','res','dst','temp','vmax','cap','peak','cons','maxc','rad','tt'].forEach(k=>{if(saved[k]!=null)$(k).value=saved[k]});
+if(saved.open!=null)$('open').checked=saved.open;
+for(const k of['from','to'])if(saved[k]){pts[k]=saved[k];$(k).value=saved[k].name}
+const save=()=>{const v={car:$('car').value,open:$('open').checked,from:pts.from,to:pts.to};['soc0','res','dst','temp','vmax','cap','peak','cons','maxc','rad','tt'].forEach(k=>v[k]=$(k).value);store.set(v)};
+const drawPins=()=>{pinLayer.clearLayers();if(pts.from)pin([pts.from.lat,pts.from.lon],'A','var(--acc)').addTo(pinLayer);if(pts.to)pin([pts.to.lat,pts.to.lon],'B','var(--acc)').addTo(pinLayer)};
+drawPins();
+const msg=t=>$('msg').textContent=t||'';
+
+// ---------- поиск адресов (Photon) ----------
+for(const k of['from','to']){
+  const inp=$(k),dd=$(k+'D');let t,items=[],sel=-1;
+  const show=()=>{dd.innerHTML=items.map((x,i)=>`<div data-i="${i}" class="${i===sel?'on':''}">${esc(x.name)}</div>`).join('');dd.style.display=items.length?'block':'none'};
+  const pick=i=>{const x=items[i];if(!x)return;pts[k]=x;inp.value=x.name;items=[];show();drawPins();map.panTo([x.lat,x.lon]);save()};
+  inp.addEventListener('input',()=>{pts[k]=null;clearTimeout(t);const q=inp.value.trim();if(q.length<3){items=[];show();return}
+    t=setTimeout(async()=>{try{const c=map.getCenter();const r=await fetch(`https://photon.komoot.io/api/?q=${encodeURIComponent(q)}&limit=6&lat=${c.lat}&lon=${c.lng}`);const j=await r.json();
+      items=j.features.map(f=>{const p=f.properties;return{name:[p.name,p.street&&(p.street+(p.housenumber?' '+p.housenumber:'')),p.city,p.country].filter((v,i,a)=>v&&a.indexOf(v)===i).join(', '),lat:f.geometry.coordinates[1],lon:f.geometry.coordinates[0]}});sel=-1;show()}catch(e){msg('Поиск адресов недоступен: '+e.message)}},300)});
+  inp.addEventListener('keydown',e=>{if(!items.length)return;if(e.key==='ArrowDown'){sel=Math.min(sel+1,items.length-1);show();e.preventDefault()}else if(e.key==='ArrowUp'){sel=Math.max(sel-1,0);show();e.preventDefault()}else if(e.key==='Enter'){pick(sel<0?0:sel);e.preventDefault()}});
+  dd.addEventListener('mousedown',e=>{const d=e.target.closest('[data-i]');if(d)pick(+d.dataset.i)});
+  inp.addEventListener('blur',()=>setTimeout(()=>{items=[];show()},150));
+}
+map.on('click',e=>{const k=!pts.from||(pts.from&&pts.to)?'from':'to';if(k==='from'&&pts.from&&pts.to)pts.to=null,$('to').value='';
+  pts[k]={name:e.latlng.lat.toFixed(4)+', '+e.latlng.lng.toFixed(4),lat:e.latlng.lat,lon:e.latlng.lng};$(k).value=pts[k].name;drawPins();save()});
+$('me').onclick=()=>{if(!navigator.geolocation){msg('Геолокация недоступна в этом браузере.');return}msg('Определяю местоположение…');
+  navigator.geolocation.getCurrentPosition(p=>{pts.from={name:'Моё местоположение',lat:p.coords.latitude,lon:p.coords.longitude};$('from').value=pts.from.name;drawPins();map.setView([pts.from.lat,pts.from.lon],11);save();msg('')},e=>msg('Не удалось определить местоположение: '+e.message),{enableHighAccuracy:true,timeout:15000})};
+$('swap').onclick=()=>{[pts.from,pts.to]=[pts.to,pts.from];$('from').value=pts.from?pts.from.name:'';$('to').value=pts.to?pts.to.name:'';drawPins();save()};
+
+// ---------- суперчарджеры ----------
+let SC=null;
+async function loadSC(){
+  if(SC)return SC;
+  msg('Загружаю список суперчарджеров…');
+  const r=await fetch('https://supercharge.info/service/supercharge/allSites');
+  if(!r.ok)throw new Error('supercharge.info ответил '+r.status);
+  const all=await r.json();
+  SC=all.filter(s=>s.status==='OPEN'&&s.gps).map(s=>({name:s.name,lat:s.gps.latitude,lon:s.gps.longitude,stalls:s.stallCount||0,kw:s.powerKilowatt||150,other:!!s.otherEVs,addr:[s.address&&s.address.street,s.address&&s.address.city].filter(Boolean).join(', '),id:s.id}));
+  return SC;
+}
+
+// ---------- маршрутизация ----------
+async function routeOSRM(wps){
+  const c=wps.map(p=>p.lon+','+p.lat).join(';');
+  const r=await fetch(`https://router.project-osrm.org/route/v1/driving/${c}?overview=full&geometries=geojson&annotations=distance,duration`);
+  const j=await r.json();if(j.code!=='Ok')throw new Error('Маршрут не найден ('+j.code+')');
+  const rt=j.routes[0],coords=rt.geometry.coordinates.map(c=>[c[1],c[0]]);
+  let segT=[];for(const l of rt.legs)segT=segT.concat(l.annotation.duration);
+  return{coords,dist:rt.distance/1000,time:rt.duration/60,segT:segT.length===coords.length-1?segT:null,legs:rt.legs.map(l=>({dist:l.distance/1000,time:l.duration/60,delay:0})),traffic:false};
+}
+async function routeTT(wps,key){
+  const c=wps.map(p=>p.lat+','+p.lon).join(':');
+  const r=await fetch(`https://api.tomtom.com/routing/1/calculateRoute/${c}/json?key=${encodeURIComponent(key)}&traffic=true&travelMode=car&routeType=fastest`);
+  if(!r.ok)throw new Error('TomTom ответил '+r.status+' (проверьте ключ)');
+  const j=await r.json(),rt=j.routes[0];
+  const coords=[];rt.legs.forEach((l,i)=>l.points.forEach((p,k)=>{if(i&&!k)return;coords.push([p.latitude,p.longitude])}));
+  return{coords,dist:rt.summary.lengthInMeters/1000,time:rt.summary.travelTimeInSeconds/60,segT:null,legs:rt.legs.map(l=>({dist:l.summary.lengthInMeters/1000,time:l.summary.travelTimeInSeconds/60,delay:(l.summary.trafficDelayInSeconds||0)/60})),traffic:true,delay:(rt.summary.trafficDelayInSeconds||0)/60};
+}
+const route=wps=>$('tt').value.trim()?routeTT(wps,$('tt').value.trim()):routeOSRM(wps);
+
+// ---------- модель машины ----------
+function carModel(){
+  const cap=+$('cap').value||50,peak=+$('peak').value||70,c110=+$('cons').value||18.6,tf=+$('temp').value,vmax=+$('vmax').value;
+  // расход, Вт·ч/км = a + b·v², калибровка по расходу при 110 км/ч
+  const b=0.0062,a=c110*10-b*110*110;
+  const cons=v=>Math.max(80,(a+b*v*v))*tf;
+  const kw=(s,site)=>Math.min(peak*shape(s)*(tf>1.2?0.85:1),site*0.9);
+  const chMin=(s0,s1,site)=>{let t=0;for(let s=Math.floor(s0);s<Math.ceil(s1);s++){const ds=Math.min(s+1,s1)-Math.max(s,s0);t+=ds/100*cap/(kw(s,site)*0.93)*60}return t};
+  return{cap,cons,chMin,vmax,tf};
+}
+// профиль вдоль маршрута: накопленные км, минуты, кВт·ч
+function profile(rt,m){
+  const n=rt.coords.length,D=[0],T=[0],E=[0];
+  const avgV=rt.dist/(rt.time/60);
+  for(let i=1;i<n;i++){
+    const d=hav(rt.coords[i-1],rt.coords[i]);
+    let t=rt.segT?rt.segT[i-1]/60:d/avgV*60;
+    let v=t>0?d/(t/60):avgV; if(!isFinite(v)||v>200)v=avgV;
+    if(v>m.vmax){v=m.vmax}
+    if(v>95&&m.vmax>v)v=Math.min(m.vmax,v*1.08); // OSRM занижает скорость на автобанах
+    D.push(D[i-1]+d);T.push(T[i-1]+(rt.segT?t:d/avgV*60));E.push(E[i-1]+d*m.cons(Math.max(v,25))/1000);
+  }
+  const k=rt.time/T[n-1];for(let i=0;i<n;i++)T[i]*=k;
+  return{D,T,E};
+}
+function nearbySC(rt,pr,rKm,onlyOpen){
+  let la1=90,la2=-90,lo1=180,lo2=-180;for(const c of rt.coords){la1=Math.min(la1,c[0]);la2=Math.max(la2,c[0]);lo1=Math.min(lo1,c[1]);lo2=Math.max(lo2,c[1])}
+  const pad=rKm/80;const idx=[];let last=-1e9;
+  rt.coords.forEach((c,i)=>{if(pr.D[i]-last>=0.5){idx.push(i);last=pr.D[i]}});
+  const out=[];
+  for(const s of SC){
+    if(onlyOpen&&!s.other)continue;
+    if(s.lat<la1-pad||s.lat>la2+pad||s.lon<lo1-pad*1.6||s.lon>lo2+pad*1.6)continue;
+    let best=1e9,bi=0;for(const i of idx){const d=hav([s.lat,s.lon],rt.coords[i]);if(d<best){best=d;bi=i}}
+    if(best<=rKm)out.push({...s,i:bi,off:best});
+  }
+  return out.sort((a,b)=>pr.D[a.i]-pr.D[b.i]);
+}
+// поиск лучшей последовательности остановок: Дейкстра по (узел, заряд %)
+function plan(pr,cands,m,soc0,res,dst,maxc){
+  const N=pr.D.length-1;
+  const nodes=[{i:0,off:0,start:1},...cands,{i:N,off:0,end:1}];
+  const det=o=>o*1.3,detT=o=>det(o)/45*60*2,detE=o=>det(o)*m.cons(50)/1000;
+  const pos=nd=>({D:pr.D[nd.i],T:pr.T[nd.i],E:pr.E[nd.i]});
+  const best=new Map(),prev=new Map();const key=(n,s)=>n*101+s;
+  // двоичная куча по стоимости
+  const q=[];const push=x=>{q.push(x);let i=q.length-1;while(i){const p=(i-1)>>1;if(q[p][0]<=q[i][0])break;[q[p],q[i]]=[q[i],q[p]];i=p}};
+  const pop=()=>{const top=q[0],last=q.pop();if(q.length){q[0]=last;let i=0;for(;;){const l=2*i+1,r=l+1;let m=i;if(l<q.length&&q[l][0]<q[m][0])m=l;if(r<q.length&&q[r][0]<q[m][0])m=r;if(m===i)break;[q[m],q[i]]=[q[i],q[m]];i=m}}return top};
+  push([0,0,Math.floor(soc0)]);best.set(key(0,Math.floor(soc0)),0);
+  let fin=null;
+  while(q.length){
+    const [c,n,s]=pop();
+    if(c>best.get(key(n,s)))continue;
+    if(nodes[n].end){fin=[n,s];break}
+    const a=nodes[n],pa=pos(a);
+    for(let j=n+1;j<nodes.length;j++){
+      const b=nodes[j],pb=pos(b);
+      const e=pb.E-pa.E+detE(a.off)/2+detE(b.off)/2;
+      if(e/m.cap*100>Math.max(maxc,soc0)-res+1)break;
+      const needPct=e/m.cap*100+(b.end?dst:res);
+      let t=s,ch=0;
+      if(needPct>s){if(a.start||needPct>maxc)continue;t=Math.ceil(needPct);ch=m.chMin(s,t,a.kw)+5}
+      const arr=Math.floor(t-e/m.cap*100);if(arr<0)continue;
+      const cost=c+ch+(pb.T-pa.T)+detT(a.off)/2+detT(b.off)/2;
+      const k2=key(j,arr);
+      if(!best.has(k2)||cost<best.get(k2)){best.set(k2,cost);prev.set(k2,[n,s,t,ch]);push([cost,j,arr])}
+    }
+  }
+  if(!fin)return null;
+  const stops=[];let [n,s]=fin;
+  while(n!==0){const [pn,ps,t,ch]=prev.get(key(n,s));stops.unshift({node:nodes[n],arr:s,pre:{n:pn,s:ps,t,ch}});n=pn;s=ps}
+  // stops: каждая запись = прибытие в узел; pre = заряд в предыдущем узле
+  return{nodes,stops,total:best.get(key(fin[0],fin[1]))};
+}
+
+// ---------- вывод ----------
+function socChart(pr,stops,m,soc0){
+  const marks=[];
+  const total=pr.D[pr.D.length-1];
+  const path=[[0,soc0]];
+  let iFrom=0;
+  for(const st of stops){
+    const iTo=st.node.i;const startSoc=st.pre.t;
+    if(st.pre.ch>0){path.push([pr.D[iFrom],st.pre.s]);path.push([pr.D[iFrom],startSoc]);marks.push(pr.D[iFrom])}
+    const step=Math.max(1,Math.floor((iTo-iFrom)/60));
+    for(let i=iFrom;i<=iTo;i+=step)path.push([pr.D[i],startSoc-(pr.E[i]-pr.E[iFrom])/m.cap*100]);
+    path.push([pr.D[iTo],st.arr]);iFrom=iTo;
+  }
+  return{path,total,marks};
+}
+function drawChart(svg,ch,res){
+  const draw=()=>{const W=svg.clientWidth,H=svg.clientHeight,pl=28,pb=18;
+    const x=d=>pl+(W-pl-6)*d/ch.total,y=s=>6+(H-6-pb)*(1-s/100);
+    const line=ch.path.map((p,i)=>(i?'L':'M')+x(p[0]).toFixed(1)+','+y(Math.max(0,p[1])).toFixed(1)).join('');
+    svg.innerHTML=`<rect x="${pl}" y="${y(res)}" width="${W-pl-6}" height="${y(0)-y(res)}" fill="#ff4b5522"/>`+
+      [0,50,100].map(s=>`<line x1="${pl}" x2="${W-6}" y1="${y(s)}" y2="${y(s)}" stroke="#2c3137"/><text x="${pl-4}" y="${y(s)+4}" fill="#9aa3ab" font-size="11" text-anchor="end">${s}</text>`).join('')+
+      ch.marks.map(d=>`<line x1="${x(d)}" x2="${x(d)}" y1="${y(100)}" y2="${y(0)}" stroke="#ff4b55" stroke-dasharray="3 3"/>`).join('')+
+      `<path d="${line}" fill="none" stroke="#c6ff3d" stroke-width="2.2" stroke-linejoin="round"/>`+
+      `<text x="${W-6}" y="${H-3}" fill="#9aa3ab" font-size="11" text-anchor="end">${fmtK(ch.total)}</text><text x="${pl}" y="${H-3}" fill="#9aa3ab" font-size="11">0</text>`};
+  draw();const ro=new ResizeObserver(draw);ro.observe(svg);
+}
+
+const gmaps=st=>{const ll=p=>p.lat.toFixed(5)+','+(p.lon).toFixed(5);let u='https://www.google.com/maps/dir/?api=1&travelmode=driving&origin='+ll(pts.from)+'&destination='+ll(pts.to);if(st.length)u+='&waypoints='+encodeURIComponent(st.map(ll).join('|'));return u};
+if('serviceWorker' in navigator&&location.protocol==='https:')navigator.serviceWorker.register('sw.js').catch(()=>{});
+$('f').addEventListener('submit',async e=>{
+  e.preventDefault();save();
+  if(!pts.from||!pts.to){msg('Выберите «Откуда» и «Куда» из подсказок или щелчком по карте.');return}
+  const go=$('go');go.disabled=true;$('out').hidden=true;
+  try{
+    await loadSC();
+    msg('Строю маршрут…');
+    const m=carModel(),soc0=+$('soc0').value,res=+$('res').value,dst=+$('dst').value,maxc=+$('maxc').value;
+    const rt=await route([pts.from,pts.to]);
+    const pr=profile(rt,m);
+    const cands=nearbySC(rt,pr,+$('rad').value||5,$('open').checked);
+    msg('Подбираю зарядки…');
+    await new Promise(r=>setTimeout(r,20));
+    const p=plan(pr,cands,m,soc0,res,dst,maxc);
+    routeLayer.clearLayers();scLayer.clearLayers();
+    cands.forEach(s=>L.circleMarker([s.lat,s.lon],{radius:5,color:'#ff4b55',weight:1,fillOpacity:.35}).bindPopup(`<b>${esc(s.name)}</b><br>${esc(s.addr)}<br>${s.stalls} мест, до ${s.kw} кВт${s.other?'':'<br>только Tesla'}`).addTo(scLayer));
+    if(!p){L.polyline(rt.coords,{color:'#9aa3ab',weight:4}).addTo(routeLayer);map.fitBounds(L.latLngBounds(rt.coords),{padding:[30,30]});
+      msg(cands.length?'Не получается доехать с такими настройками: увеличьте стартовый заряд, радиус поиска или уменьшите минимальный заряд.':'Рядом с маршрутом нет подходящих суперчарджеров. Увеличьте радиус поиска.');$('out').hidden=true;return}
+    const chStops=p.stops.slice(0,-1).map(s=>s.node);
+    // точный маршрут через выбранные зарядки
+    let rt2=rt;if(chStops.length){msg('Уточняю маршрут через зарядки…');try{rt2=await route([pts.from,...chStops,pts.to])}catch(e){rt2=rt}}
+    L.polyline(rt2.coords,{color:'#000',weight:9,opacity:.5}).addTo(routeLayer);
+    L.polyline(rt2.coords,{color:'#c6ff3d',weight:5}).addTo(routeLayer);
+    map.fitBounds(L.latLngBounds(rt2.coords),{padding:[30,30]});
+    // таблица остановок
+    let html='',chTot=0,step=1;
+    html+=`<li><div class="dot">A</div><div><b>${esc(pts.from.name)}</b><small>старт, заряд <span class="soc">${soc0}%</span></small></div></li>`;
+    p.stops.forEach((st,k)=>{
+      const nx=p.stops[k+1];
+      if(st.node.end){html+=`<li><div class="dot">B</div><div><b>${esc(pts.to.name)}</b><small>приезд с зарядом <span class="soc">${st.arr}%</span></small></div></li>`;return}
+      const ch=nx.pre.ch,to=nx.pre.t;chTot+=ch;
+      const legKm=pr.D[st.node.i]-pr.D[p.nodes[st.pre.n].i];
+      html+=`<li><div class="dot sc">${step++}</div><div><b>${esc(st.node.name)}</b><small>${esc(st.node.addr)} · ${st.node.stalls} мест, до ${st.node.kw} кВт · ${st.node.off.toFixed(1)} км от трассы</small><small>через ${fmtK(legKm)}: приезд <span class="soc">${st.arr}%</span>, зарядить до <span class="soc">${to}%</span>, примерно ${fmtT(ch)}</small></div></li>`;
+    });
+    const drive=rt2.time,tot=drive+chTot;
+    const trafficNote=rt2.traffic?`<p class="note">С учётом текущих пробок${rt2.delay>1?': задержка '+fmtT(rt2.delay):', задержек нет'}.</p>`:`<p class="note">Без учёта пробок. Добавьте ключ TomTom в «Ещё настройки», чтобы видеть пробки.</p>`;
+    $('out').innerHTML=`<div class="tot"><div><b>${fmtT(tot)}</b><span>всего в пути</span></div><div><b>${fmtK(rt2.dist)}</b><span>расстояние</span></div><div><b>${chStops.length?fmtT(chTot):'не нужна'}</b><span>${chStops.length?chStops.length+' зарядк'+(chStops.length===1?'а':'и'):'зарядка'}</span></div></div>${trafficNote}
+      <div class="fig"><svg id="soc" aria-label="Уровень заряда вдоль маршрута"></svg></div><p class="note" style="margin-top:4px">Уровень заряда, % по пути. Красная полоса: ниже минимального.</p><ol class="it">${html}</ol><a class="nav" href="${gmaps(chStops)}" target="_blank" rel="noopener">Вести по маршруту в Google Maps</a><p class="note">Пошаговое ведение пока через Google Maps: остановки на зарядку уже добавлены как промежуточные точки.</p>`;
+    if(innerWidth<=760)$('out').scrollIntoView({behavior:'smooth'});
+    $('out').hidden=false;
+    drawChart($('soc'),socChart(pr,p.stops,m,soc0),res);
+    chStops.forEach((s,k)=>pin([s.lat,s.lon],k+1,'var(--sc)','#fff').bindPopup(`<b>${esc(s.name)}</b><br>${s.stalls} мест, до ${s.kw} кВт`).addTo(routeLayer));
+    msg('');
+  }catch(err){msg('Ошибка: '+err.message)}
+  finally{go.disabled=false}
+});
+}
+</script>
+</body>
+</html>
