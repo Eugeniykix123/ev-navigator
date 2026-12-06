@@ -1,0 +1,60 @@
+name: Android APK
+
+on:
+  push:
+    branches: [main]
+    paths: ['android-build/**', '.github/workflows/android.yml', 'icon-512.png']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - name: Create Capacitor project
+        run: |
+          mkdir app && cd app
+          npm init -y >/dev/null
+          npm install @capacitor/core@7 @capacitor/cli@7 @capacitor/android@7
+          mkdir www && cp ../index.html ../manifest.json ../icon-192.png ../icon-512.png www/
+          cp ../android-build/capacitor.config.json .
+          npx cap add android
+
+      - name: Permissions and icon
+        run: |
+          cd app/android/app/src/main
+          sed -i 's|<uses-permission android:name="android.permission.INTERNET" />|<uses-permission android:name="android.permission.INTERNET" />\n    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />\n    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />|' AndroidManifest.xml
+          grep -c ACCESS_FINE_LOCATION AndroidManifest.xml
+          rm -rf res/mipmap-anydpi-v26
+          pip install --quiet pillow
+          python3 "$GITHUB_WORKSPACE/android-build/icons.py" "$GITHUB_WORKSPACE/icon-512.png" res
+
+      - name: Build APK
+        run: |
+          cd app/android
+          chmod +x gradlew
+          ./gradlew assembleDebug --no-daemon
+          cp app/build/outputs/apk/debug/app-debug.apk "$GITHUB_WORKSPACE/navigator-ev.apk"
+
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release delete android --yes --cleanup-tag || true
+          gh release create android navigator-ev.apk --title "Навигатор EV для Android" --notes "Скачайте navigator-ev.apk на телефон и установите. Сборка ${GITHUB_SHA::7}."
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: navigator-ev-apk
+          path: navigator-ev.apk

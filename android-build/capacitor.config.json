@@ -1,0 +1,10 @@
+{
+  "appId": "io.github.eugeniykix123.evnavigator",
+  "appName": "Навигатор EV",
+  "webDir": "www",
+  "server": {
+    "url": "https://eugeniykix123.github.io/ev-navigator/",
+    "androidScheme": "https"
+  },
+  "android": { "backgroundColor": "#121417" }
+}
