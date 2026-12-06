@@ -18,7 +18,7 @@
 /* VOICE: спокойный ночной автомобильный интерфейс, без лишнего.
    IDEA: приборная панель электромобиля: маршрут, заряд, остановки.
    PICTURE: карта во весь экран, график заряда по пути.
-   COLOUR/TYPE: тёмный графит, электрический лайм как акцент, красный для зарядок. Manrope.
+   COLOUR/TYPE: тёмный графит (карта OSM, затемнённая фильтром), электрический лайм как акцент, красный для зарядок. Manrope.
    LAYOUT: панель слева (снизу на телефоне), карта справа. */
 :root{--bg:#121417;--panel:#1b1e22;--line:#2c3137;--ink:#eef1f3;--mute:#9aa3ab;--acc:#c6ff3d;--sc:#ff4b55;--warn:#ffb020}
 *{box-sizing:border-box;min-width:0}
@@ -61,6 +61,7 @@ ol.it li{display:grid;grid-template-columns:30px 1fr;gap:10px;padding:10px 0;bor
 .note{font-size:12px;color:var(--mute);margin-top:12px}
 .note a{color:var(--mute)}
 .leaflet-container{font:inherit}
+.leaflet-tile-pane{filter:invert(1) hue-rotate(180deg) brightness(.9) contrast(.9) saturate(.6)}
 .leaflet-popup-content-wrapper,.leaflet-popup-tip{background:var(--panel);color:var(--ink)}
 .pin{width:28px;height:28px;border-radius:50% 50% 50% 0;transform:rotate(-45deg);display:grid;place-items:center;border:2px solid #111;box-shadow:0 2px 6px #0008}
 .pin span{transform:rotate(45deg);font-weight:800;font-size:12px}
@@ -108,7 +109,7 @@ a.nav{display:flex;align-items:center;justify-content:center;margin-top:12px;min
     <div id="msg" role="status"></div>
   </form>
   <div class="sec" id="out" hidden></div>
-  <div class="sec note">Данные: суперчарджеры с <a href="https://supercharge.info" target="_blank">supercharge.info</a>, маршрут <a href="https://project-osrm.org" target="_blank">OSRM</a> или TomTom, поиск адресов Photon, карта © <a href="https://www.openstreetmap.org/copyright" target="_blank">OpenStreetMap</a>, © CARTO. Расход и зарядка рассчитаны по модели и могут отличаться от реальных. Для зарядки не-Tesla на суперчарджере нужно приложение Tesla.</div>
+  <div class="sec note">Данные: суперчарджеры с <a href="https://supercharge.info" target="_blank">supercharge.info</a>, маршрут <a href="https://project-osrm.org" target="_blank">OSRM</a> или TomTom, поиск адресов Photon, карта © <a href="https://www.openstreetmap.org/copyright" target="_blank">OpenStreetMap</a>. Расход и зарядка рассчитаны по модели и могут отличаться от реальных. Для зарядки не-Tesla на суперчарджере нужно приложение Tesla.</div>
 </aside>
 <div id="map"></div>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
@@ -131,7 +132,7 @@ const fmtK=k=>Math.round(k).toLocaleString('ru-RU')+' км';
 
 // ---------- карта ----------
 const map=L.map('map',{zoomControl:true}).setView([51.2,10.4],6);
-L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png',{maxZoom:19,subdomains:'abcd',attribution:'© OpenStreetMap, © CARTO'}).addTo(map);
+L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'© OpenStreetMap'}).addTo(map);
 const scLayer=L.layerGroup().addTo(map),routeLayer=L.layerGroup().addTo(map),pinLayer=L.layerGroup().addTo(map);
 const pin=(ll,txt,col,fg)=>L.marker(ll,{icon:L.divIcon({className:'',iconSize:[28,28],iconAnchor:[14,28],popupAnchor:[0,-26],html:`<div class="pin" style="background:${col}"><span style="color:${fg||'#111'}">${txt}</span></div>`})});
 
